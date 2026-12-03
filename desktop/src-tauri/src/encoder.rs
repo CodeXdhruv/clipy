@@ -403,7 +403,7 @@ impl VideoLane {
     ) -> Result<Self> {
         // Prefer hardware: VideoToolbox H.264. Falls back to libx264 if VT
         // isn't available (shouldn't happen on macOS but worth being safe).
-        let (codec, encoder_options) = pick_video_codec(cfg);
+        let (codec, encoder_options) = pick_video_codec(cfg)?;
 
         // VideoToolbox wants NV12 input on macOS. SCK delivers BGRA, so
         // we always plumb a converter on this path. (The converter is
@@ -570,7 +570,7 @@ impl VideoLane {
     }
 }
 
-fn pick_video_codec(cfg: &Config) -> (Codec, Dictionary<'static>) {
+fn pick_video_codec(cfg: &Config) -> Result<(Codec, Dictionary<'static>)> {
     let mut options = Dictionary::new();
 
     if let Some(codec) = encoder::find_by_name("h264_videotoolbox") {
@@ -580,7 +580,7 @@ fn pick_video_codec(cfg: &Config) -> (Codec, Dictionary<'static>) {
         options.set("constant_bit_rate", "false");
         // Long-term reference frames help quality at the same bitrate
         // but cost the encoder a bit; safe to leave default.
-        return (codec, options);
+        return Ok((codec, options));
     }
 
     if let Some(codec) = encoder::find_by_name("libx264") {
@@ -589,13 +589,13 @@ fn pick_video_codec(cfg: &Config) -> (Codec, Dictionary<'static>) {
         options.set("tune", "zerolatency");
         options.set("g", &keyint);
         options.set("keyint_min", &keyint);
-        return (codec, options);
+        return Ok((codec, options));
     }
 
-    panic!(
+    Err(anyhow!(
         "no H.264 encoder available (looked for h264_videotoolbox, libx264). \
          Reinstall ffmpeg with --enable-videotoolbox or --enable-libx264."
-    );
+    ))
 }
 
 fn constrained_vbr_max_bitrate(average_bps: usize) -> usize {
